@@ -379,6 +379,33 @@ async function fileToDataUrl(file: File) {
   });
 }
 
+function isTextFile(filename: string, mimeType: string): boolean {
+  const textExtensions = new Set([
+    "txt", "md", "markdown", "csv", "json", "xml", "yaml", "yml", "ini", "conf",
+    "js", "jsx", "ts", "tsx", "mjs", "cjs", "py", "rb", "pl", "pm", "php",
+    "sh", "bash", "zsh", "bat", "cmd", "ps1", "c", "cpp", "h", "hpp", "cs",
+    "java", "go", "rs", "swift", "kt", "kts", "sql", "html", "css", "less", "sass", "scss",
+    "properties", "env", "lock", "gradle", "toml", "dockerfile", "gitignore", "gitattributes"
+  ]);
+  const ext = filename.split(".").pop()?.toLowerCase();
+  if (ext && textExtensions.has(ext)) {
+    return true;
+  }
+  if (mimeType.startsWith("text/")) {
+    return true;
+  }
+  if (
+    mimeType === "application/json" ||
+    mimeType === "application/javascript" ||
+    mimeType === "application/x-javascript" ||
+    mimeType === "application/typescript" ||
+    mimeType === "application/xml"
+  ) {
+    return true;
+  }
+  return false;
+}
+
 async function draftToParts(draft: ComposerDraft, workspaceRoot: string) {
   const parts: Array<TextPartInput | FilePartInput | AgentPartInput> = [];
   const root = workspaceRoot.trim();
@@ -423,16 +450,29 @@ async function draftToParts(draft: ComposerDraft, workspaceRoot: string) {
     }
   }
 
-  parts.push(
-    ...(await Promise.all(
-      draft.attachments.map(async (attachment) => ({
+  const attachmentParts = await Promise.all(
+    draft.attachments.map(async (attachment) => {
+      if (isTextFile(attachment.name, attachment.mimeType)) {
+        try {
+          const text = await attachment.file.text();
+          return {
+            type: "text" as const,
+            text: `--- Attached File: ${attachment.name} ---\n${text}\n--- End of File ---`,
+          };
+        } catch (e) {
+          // Fallback to file part if reading text fails
+        }
+      }
+      return {
         type: "file" as const,
         url: await fileToDataUrl(attachment.file),
         filename: attachment.name,
         mime: attachment.mimeType,
-      })),
-    )),
+      };
+    })
   );
+
+  parts.push(...attachmentParts);
 
   return parts;
 }

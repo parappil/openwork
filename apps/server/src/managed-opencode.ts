@@ -52,6 +52,13 @@ export async function createManagedOpencodeServer(options: {
     stdio: ["ignore", "pipe", "pipe"],
   });
 
+  child.stdout?.on("data", (chunk) => {
+    process.stdout.write(`[opencode-stdout] ${chunk}`);
+  });
+  child.stderr?.on("data", (chunk) => {
+    process.stderr.write(`[opencode-stderr] ${chunk}`);
+  });
+
   const url = await new Promise<string>((resolve, reject) => {
     const timeout = setTimeout(() => reject(new Error(`Timeout waiting for OpenCode server after ${options.timeoutMs ?? 15000}ms`)), options.timeoutMs ?? 15000);
     let output = "";

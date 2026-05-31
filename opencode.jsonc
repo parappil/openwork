@@ -11,7 +11,7 @@
     },
     "openwork-ui": {
       "type": "remote",
-      "url": "http://127.0.0.1:61556/mcp"
+      "url": "http://127.0.0.1:52508/mcp"
     }
   }
 }
