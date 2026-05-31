@@ -83,3 +83,32 @@ interface PreviewUnavailableProps extends React.ComponentProps<"div"> {}
 export function PreviewUnavailable({ className, ...props }: PreviewUnavailableProps) {
   return <div className={cn("p-4 text-sm text-muted-foreground", className)} {...props}>Preview unavailable. Open externally to view this file.</div>;
 }
+
+export interface VideoPreviewProps extends React.HTMLAttributes<HTMLDivElement> {
+  src: string;
+}
+
+export function VideoPreview({ src, className, ...props }: VideoPreviewProps) {
+  return (
+    <div className={cn("flex h-full items-center justify-center overflow-auto bg-black p-3", className)} {...props}>
+      <video src={src} controls className="max-h-full max-w-full rounded-md shadow-lg" />
+    </div>
+  );
+}
+
+export interface AudioPreviewProps extends React.HTMLAttributes<HTMLDivElement> {
+  src: string;
+}
+
+export function AudioPreview({ src, className, ...props }: AudioPreviewProps) {
+  return (
+    <div className={cn("flex h-full items-center justify-center overflow-auto bg-muted/30 p-12", className)} {...props}>
+      <div className="flex flex-col items-center gap-6 w-full max-w-md bg-background rounded-xl shadow-sm border p-8">
+        <div className="w-20 h-20 rounded-full bg-primary/10 flex items-center justify-center animate-pulse">
+           <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-primary"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle></svg>
+        </div>
+        <audio src={src} controls className="w-full" />
+      </div>
+    </div>
+  );
+}

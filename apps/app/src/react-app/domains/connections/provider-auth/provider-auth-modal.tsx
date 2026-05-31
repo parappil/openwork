@@ -70,6 +70,7 @@ export type ProviderAuthModalProps = {
   authMethods: Record<string, ProviderAuthMethod[]>;
   onSelect: (providerId: string, methodIndex?: number) => Promise<ProviderOAuthStartResult>;
   onSubmitApiKey: (providerId: string, apiKey: string) => Promise<string | void>;
+  onSubmitOllamaConfig?: (baseUrl: string) => Promise<string | void>;
   onConnectCloudProvider: (cloudProviderId: string) => Promise<string | void>;
   onSubmitOAuth: (
     providerId: string,
@@ -92,6 +93,7 @@ export default function ProviderAuthModal(props: ProviderAuthModalProps) {
   const [selectedProviderId, setSelectedProviderId] = useState<string | null>(null);
   const [selectedCloudMethod, setSelectedCloudMethod] = useState<ProviderAuthMethod | null>(null);
   const [apiKeyInput, setApiKeyInput] = useState("");
+  const [ollamaBaseUrlInput, setOllamaBaseUrlInput] = useState("http://localhost:11434");
   const [oauthCodeInput, setOauthCodeInput] = useState("");
   const [oauthSession, setOauthSession] = useState<ProviderOAuthSession | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -264,6 +266,7 @@ export default function ProviderAuthModal(props: ProviderAuthModalProps) {
     setSelectedProviderId(null);
     setSelectedCloudMethod(null);
     setApiKeyInput("");
+    setOllamaBaseUrlInput("http://localhost:11434");
     setOauthCodeInput("");
     setOauthSession(null);
     setSearchQuery("");
@@ -566,6 +569,25 @@ export default function ProviderAuthModal(props: ProviderAuthModalProps) {
     }
   };
 
+  const handleOllamaSubmit = async () => {
+    if (!selectedEntry || actionDisabled || !props.onSubmitOllamaConfig) return;
+
+    const trimmed = ollamaBaseUrlInput.trim().replace(/\/+$/, "");
+    if (!trimmed) {
+      setLocalError("Base URL is required.");
+      return;
+    }
+
+    setLocalError(null);
+    try {
+      await props.onSubmitOllamaConfig(trimmed);
+      props.onClose();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Failed to connect to Ollama";
+      setLocalError(message);
+    }
+  };
+
   const handleCloudSubmit = async () => {
     if (!selectedCloudMethod?.cloudProviderId || actionDisabled) return;
 
@@ -855,7 +877,9 @@ export default function ProviderAuthModal(props: ProviderAuthModalProps) {
                       <div className="text-xs text-gray-10 mt-1">
                         {isOpencodeZenProvider(selectedEntry.id)
                           ? "Sign in to OpenCode Zen with an API key from opencode.ai/auth."
-                          : "Paste your API key to connect."}
+                          : selectedEntry.id === "ollama"
+                            ? "Enter the Base URL of your local Ollama instance."
+                            : "Paste your API key to connect."}
                       </div>
                     </div>
                     <Button variant="outline" onClick={handleBack} disabled={actionDisabled}>
@@ -876,20 +900,50 @@ export default function ProviderAuthModal(props: ProviderAuthModalProps) {
                       </button>
                     </div>
                   ) : null}
-                  <TextInput
-                    label="API key"
-                    type="password"
-                    placeholder={isOpencodeZenProvider(selectedEntry.id) ? "ock_..." : "sk-..."}
-                    value={apiKeyInput}
-                    onChange={(event) => {
-                      setApiKeyInput(event.currentTarget.value);
-                      if (localError) setLocalError(null);
-                    }}
-                    autoComplete="off"
-                    autoCapitalize="off"
-                    spellCheck={false}
-                    disabled={actionDisabled}
-                  />
+
+                  {selectedEntry.id === "ollama" ? (
+                    <div>
+                      <label className="mb-1.5 block text-xs font-medium text-gray-12" htmlFor="ollama-base-url-input">
+                        Base URL
+                      </label>
+                      <TextInput
+                        id="ollama-base-url-input"
+                        autoFocus
+                        placeholder="http://localhost:11434"
+                        value={ollamaBaseUrlInput}
+                        onChange={(e) => setOllamaBaseUrlInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") void handleOllamaSubmit();
+                        }}
+                        disabled={actionDisabled}
+                      />
+                    </div>
+                  ) : (
+                    <div>
+                      <label className="mb-1.5 block text-xs font-medium text-gray-12" htmlFor="api-key-input">
+                        API Key
+                      </label>
+                      <TextInput
+                        id="api-key-input"
+                        type="password"
+                        autoFocus
+                        placeholder={isOpencodeZenProvider(selectedEntry.id) ? "ock_..." : "sk-..."}
+                        value={apiKeyInput}
+                        onChange={(event) => {
+                          setApiKeyInput(event.currentTarget.value);
+                          if (localError) setLocalError(null);
+                        }}
+                        autoComplete="off"
+                        autoCapitalize="off"
+                        spellCheck={false}
+                        disabled={actionDisabled}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") void handleApiSubmit();
+                        }}
+                      />
+                    </div>
+                  )}
+
                   {selectedEntry.env.length > 0 ? (
                     <div className="text-[11px] text-gray-9">
                       Env vars: <span className="font-mono">{selectedEntry.env.join(", ")}</span>
@@ -897,12 +951,21 @@ export default function ProviderAuthModal(props: ProviderAuthModalProps) {
                   ) : null}
                   <div className="flex items-center justify-between gap-3">
                     <div className="text-[11px] text-gray-9">Keys are stored locally by OpenCode.</div>
-                    <Button
-                      onClick={handleApiSubmit}
-                      disabled={actionDisabled || !apiKeyInput.trim()}
-                    >
-                      {props.submitting ? "Saving…" : "Save key"}
-                    </Button>
+                    {selectedEntry.id === "ollama" ? (
+                      <Button
+                        onClick={handleOllamaSubmit}
+                        disabled={actionDisabled || !ollamaBaseUrlInput.trim()}
+                      >
+                        {props.submitting ? "Connecting…" : "Connect"}
+                      </Button>
+                    ) : (
+                      <Button
+                        onClick={handleApiSubmit}
+                        disabled={actionDisabled || !apiKeyInput.trim()}
+                      >
+                        {props.submitting ? "Saving…" : "Save key"}
+                      </Button>
+                    )}
                   </div>
                 </div>
               ) : null}

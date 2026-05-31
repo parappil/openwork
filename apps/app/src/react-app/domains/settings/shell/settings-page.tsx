@@ -9,6 +9,7 @@ import {
   Container,
   FolderLock,
   Layout,
+  Network,
   Paintbrush,
   Puzzle,
   RefreshCcw,
@@ -17,9 +18,12 @@ import {
   Sparkles,
   Store,
   Terminal,
+  Bot,
+  Cpu,
   UserCircle,
   Wrench,
   Zap,
+  Workflow,
 } from "lucide-react";
 
 import {
@@ -59,6 +63,8 @@ export function getSettingsTabIcon(tab: SettingsTab) {
   switch (tab) {
     case "ai":
       return Zap;
+    case "models":
+      return Cpu;
     case "preferences":
       return SlidersHorizontal;
     case "shell":
@@ -75,6 +81,12 @@ export function getSettingsTabIcon(tab: SettingsTab) {
       return CloudCog;
     case "skills":
       return Sparkles;
+    case "agents":
+      return Bot;
+    case "recipes":
+      return Workflow;
+    case "connections":
+      return Network;
     case "extensions":
       return Puzzle;
     case "environment":
@@ -98,6 +110,8 @@ export function getSettingsTabLabel(tab: SettingsTab) {
   switch (tab) {
     case "ai":
       return "AI Providers";
+    case "models":
+      return "Model Settings";
     case "preferences":
       return "Preferences";
     case "shell":
@@ -114,6 +128,12 @@ export function getSettingsTabLabel(tab: SettingsTab) {
       return t("settings.tab_cloud_providers");
     case "skills":
       return t("settings.tab_skills");
+    case "agents":
+      return "Agents";
+    case "recipes":
+      return "Recipes";
+    case "connections":
+      return "Connections";
     case "extensions":
       return t("settings.tab_extensions");
     case "environment":
@@ -139,6 +159,8 @@ export function getSettingsTabDescription(tab: SettingsTab) {
   switch (tab) {
     case "ai":
       return "Connect services that provide AI models";
+    case "models":
+      return "Manage model versions, weights, and prompt enhancements";
     case "preferences":
       return "Default model, reasoning, and compaction";
     case "shell":
@@ -155,6 +177,12 @@ export function getSettingsTabDescription(tab: SettingsTab) {
       return t("settings.tab_description_cloud_providers");
     case "skills":
       return t("settings.tab_description_skills");
+    case "agents":
+      return "Create and manage custom AI agents.";
+    case "recipes":
+      return "Create and manage automated multi-agent workflows.";
+    case "connections":
+      return "Connect external services like email and social media.";
     case "extensions":
       return t("settings.tab_description_extensions");
     case "environment":
@@ -177,11 +205,11 @@ export function getSettingsTabDescription(tab: SettingsTab) {
 }
 
 export function getWorkspaceSettingsTabs(): SettingsTab[] {
-  return ["preferences", "permissions", "extensions", "advanced"];
+  return ["preferences", "permissions", "agents", "recipes", "connections", "extensions", "advanced"];
 }
 
 export function getGlobalSettingsTabs(developerMode: boolean): SettingsTab[] {
-  const tabs: SettingsTab[] = ["ai", "shell", "appearance", "environment", "updates", "recovery"];
+  const tabs: SettingsTab[] = ["ai", "models", "shell", "appearance", "environment", "updates", "recovery"];
   if (developerMode) tabs.push("debug");
   return tabs;
 }

@@ -50,6 +50,57 @@ export async function fetchProviderList(input: {
       directory: input.directory?.trim() || undefined,
     }),
   );
+
+  // Dynamically inject local Ollama models to ensure all models are visible immediately
+  try {
+    const res = await fetch("http://127.0.0.1:11434/api/tags");
+    if (res.ok) {
+      const data = await res.json();
+      const models = data.models || [];
+      
+      if (models.length > 0) {
+        let ollamaProvider = value.all.find(p => p.id === "ollama");
+        if (!ollamaProvider) {
+          ollamaProvider = {
+            id: "ollama",
+            name: "Ollama",
+            source: "custom",
+            env: [],
+            options: {},
+            models: {},
+          } as any;
+          value.all.push(ollamaProvider as any);
+        }
+
+        ollamaProvider.models = ollamaProvider.models || {};
+        for (const m of models) {
+          if (!ollamaProvider.models[m.name]) {
+            ollamaProvider.models[m.name] = {
+              id: m.name,
+              providerID: "ollama",
+              name: m.name,
+              api: { id: "ollama", url: "", npm: "" },
+              capabilities: {
+                temperature: true,
+                reasoning: false,
+                attachment: false,
+                toolcall: false,
+                input: { text: true, audio: false, image: false, video: false, pdf: false },
+                output: { text: true, audio: false, image: false, video: false, pdf: false }
+              }
+            } as any;
+          }
+        }
+        
+        if (!value.connected.includes("ollama")) {
+          value.connected.push("ollama");
+        }
+      }
+    }
+  } catch (e) {
+    // Ignore if Ollama is not running locally
+  }
+
   recordConnectedProviderSnapshot(input, value);
   return value;
 }
@@ -197,8 +248,10 @@ export function useProviderListQuery(input: {
   return useQuery({
     queryKey: providerListQueryKey(input),
     enabled: Boolean(input.client) && (input.enabled ?? true),
-    staleTime: PROVIDER_LIST_CACHE_MS,
+    staleTime: 5000,
     gcTime: PROVIDER_LIST_CACHE_MS,
+    refetchInterval: 5000,
+    refetchOnWindowFocus: true,
     queryFn: () => {
       if (!input.client) {
         return {

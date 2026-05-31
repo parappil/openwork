@@ -183,6 +183,11 @@ export function createProviderAuthStore(options: CreateProviderAuthStoreOptions)
       });
     }
 
+    if (!merged.has("ollama")) {
+      merged.set("ollama", { id: "ollama", name: "Ollama", env: [] });
+    }
+
+
     for (const provider of state.cloudOrgProviders) {
       const id = provider.providerId.trim();
       if (!id || merged.has(id)) continue;
@@ -1025,6 +1030,8 @@ export function createProviderAuthStore(options: CreateProviderAuthStoreOptions)
       ]),
     ) as Record<string, ProviderAuthMethod[]>;
 
+    merged["ollama"] = [{ type: "api", label: "Configure Local Ollama" }];
+
     for (const provider of availableProviders ?? []) {
       const id = provider.id?.trim();
       if (!id) continue;
@@ -1292,6 +1299,101 @@ export function createProviderAuthStore(options: CreateProviderAuthStoreOptions)
       return `${t("status.connected")} ${providerId}`;
     } catch (error) {
       const message = describeProviderError(error, t("providers.save_api_key_failed"));
+      setStateField("providerAuthError", message);
+      throw error instanceof Error ? error : new Error(message);
+    }
+  }
+
+  async function submitOllamaConfig(baseUrl: string) {
+    setStateField("providerAuthError", null);
+    const trimmed = baseUrl.trim().replace(/\/+$/, "");
+    if (!trimmed) {
+      throw new Error("Ollama Base URL is required.");
+    }
+    assertProviderAllowedByDesktopPolicy("ollama");
+
+    try {
+      let modelsConfig: Record<string, any> = {};
+      try {
+        const res = await fetch(`${trimmed}/api/tags`);
+        if (res.ok) {
+          const data = await res.json();
+          const models = data.models || [];
+          for (const model of models) {
+            modelsConfig[model.name] = { name: model.name };
+          }
+        }
+      } catch (e) {
+        // Fallback: if UI fetch fails due to CORS/Electron network issues,
+        // we just save the base URL and let the backend handle it, or preserve existing config.
+        console.warn("Failed to fetch models in UI, continuing with empty model list", e);
+      }
+
+      const providerConfig = {
+        npm: "@ai-sdk/openai-compatible",
+        options: {
+          baseURL: `${trimmed}/v1`,
+        },
+        models: Object.keys(modelsConfig).length > 0 ? modelsConfig : undefined,
+      };
+
+      // Write to the GLOBAL config so it is available across all workspaces.
+      // readOpencodeConfig("global", "") reads from ~/.config/opencode/opencode.json(c).
+      if (isDesktopRuntime()) {
+        const configFile = await readOpencodeConfig("global", "") as { content?: string; exists?: boolean } | null;
+        let raw = configFile?.content?.trim()
+          ? configFile.content
+          : '{\n  "$schema": "https://opencode.ai/config.json"\n}\n';
+
+        const edits = modify(raw, ["provider", "ollama"], providerConfig, {
+          formattingOptions: { insertSpaces: true, tabSize: 2 },
+        });
+        raw = applyEdits(raw, edits);
+
+        const parsed = parse(raw) as Record<string, unknown> | undefined;
+        const currentDisabled = normalizeDisabledProviders(parsed?.disabled_providers);
+        if (currentDisabled.includes("ollama")) {
+          const nextDisabled = currentDisabled.filter((entry) => entry !== "ollama");
+          const disabledEdits = modify(
+            raw,
+            ["disabled_providers"],
+            nextDisabled.length ? nextDisabled : undefined,
+            { formattingOptions: { insertSpaces: true, tabSize: 2 } }
+          );
+          raw = applyEdits(raw, disabledEdits);
+        }
+
+        if (!raw.endsWith("\n")) raw = `${raw}\n`;
+
+        const result = await writeOpencodeConfig("global", "", raw) as { ok: boolean; stderr?: string; stdout?: string };
+        if (!result.ok) {
+          throw new Error(result.stderr || result.stdout || "Failed to write global opencode config.");
+        }
+      } else {
+        // Fallback: use the SDK client to update config directly
+        const c = options.client();
+        if (!c) {
+          throw new Error(t("providers.not_connected"));
+        }
+        const config = unwrap(await c.config.get());
+        const nextConfig: any = {
+          ...config,
+          provider: { ...(config.provider as Record<string, unknown>), ollama: providerConfig },
+        };
+        if (Array.isArray(nextConfig.disabled_providers)) {
+          nextConfig.disabled_providers = nextConfig.disabled_providers.filter((entry: any) => entry !== "ollama");
+          if (nextConfig.disabled_providers.length === 0) delete nextConfig.disabled_providers;
+        }
+        await c.config.update({ config: nextConfig as Record<string, unknown> });
+      }
+
+      options.markOpencodeConfigReloadRequired();
+      refreshSnapshot();
+      emitChange();
+      await refreshProviders({ dispose: true }).catch(() => null);
+      return `${t("status.connected")} ollama`;
+    } catch (error) {
+      const message = error instanceof Error ? `Error: ${error.message}` : "Failed to connect to Ollama. Make sure it is running and CORS is configured.";
       setStateField("providerAuthError", message);
       throw error instanceof Error ? error : new Error(message);
     }
@@ -1877,6 +1979,7 @@ export function createProviderAuthStore(options: CreateProviderAuthStoreOptions)
     refreshProviders,
     completeProviderAuthOAuth,
     submitProviderApiKey,
+    submitOllamaConfig,
     connectCloudProvider,
     removeCloudProvider,
     disconnectProvider,

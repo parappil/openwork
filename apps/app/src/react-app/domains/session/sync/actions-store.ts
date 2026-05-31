@@ -32,6 +32,7 @@ import type {
 } from "../../../../app/types";
 import { addOpencodeCacheHint, safeStringify } from "../../../../app/utils";
 import { clearSessionDraft, saveSessionDraft } from "./draft-store";
+import { SwarmOrchestrator } from "./swarm-orchestrator";
 
 type SessionModelConfig = {
   applyPendingSessionChoice: (sessionId: string) => void;
@@ -486,16 +487,19 @@ export function createSessionActionsStore(options: {
       text: fallbackText,
     };
     const content = (resolvedDraft.resolvedText ?? resolvedDraft.text).trim();
-    if (!content && !resolvedDraft.attachments.length) return;
+    if (!content && !resolvedDraft.attachments.length) { console.log('[OW-DEBUG] sendPrompt: no content, returning'); return; }
 
     const workspaceId = options.selectedWorkspaceId().trim();
-    if (!workspaceId) return;
+    if (!workspaceId) { console.log('[OW-DEBUG] sendPrompt: no workspaceId, returning'); return; }
 
+    console.log('[OW-DEBUG] sendPrompt: ensureWorkspaceRuntime...');
     const ready = await options.ensureWorkspaceRuntime(workspaceId);
-    if (!ready) return;
+    if (!ready) { console.log('[OW-DEBUG] sendPrompt: runtime not ready, returning'); return; }
+    console.log('[OW-DEBUG] sendPrompt: runtime ready');
 
     const c = options.client();
-    if (!c) return;
+    if (!c) { console.log('[OW-DEBUG] sendPrompt: no client, returning'); return; }
+    console.log('[OW-DEBUG] sendPrompt: client acquired');
 
     const compactShortcut = /^\/compact(?:\s+.*)?$/i.test(content);
     const compactCommand = resolvedDraft.command?.name === "compact" || compactShortcut;
@@ -506,11 +510,14 @@ export function createSessionActionsStore(options: {
     }
 
     let sessionID = options.selectedSessionId();
+    console.log('[OW-DEBUG] sendPrompt: existing sessionID=', sessionID);
     if (!sessionID) {
+      console.log('[OW-DEBUG] sendPrompt: creating session...');
       await createSessionInWorkspace(workspaceId);
       sessionID = options.selectedSessionId();
+      console.log('[OW-DEBUG] sendPrompt: created sessionID=', sessionID);
     }
-    if (!sessionID) return;
+    if (!sessionID) { console.log('[OW-DEBUG] sendPrompt: still no sessionID, returning'); return; }
 
     options.setBusy(true);
     options.setBusyLabel("status.running");
@@ -540,9 +547,83 @@ export function createSessionActionsStore(options: {
         options.setPrompt("");
       }
 
-      const model = options.selectedSessionModel();
-      const agent = selectedSessionAgent();
+      let model = options.selectedSessionModel();
+      let agent = selectedSessionAgent();
+      console.log('[OW-DEBUG] sendPrompt: model=', JSON.stringify(model), 'agent=', agent);
+      
+      if (agent) {
+        try {
+          console.log('[OW-DEBUG] sendPrompt: fetching agents list...');
+          const agentsList = unwrap(await c.app.agents());
+          console.log('[OW-DEBUG] sendPrompt: agents list received, count=', agentsList.length);
+          const agentObj = agentsList.find((a) => a.id === agent);
+          
+          if (!agentObj) {
+            console.log('[OW-DEBUG] sendPrompt: agent not found in registry, clearing');
+            // Virtual swarm agents (like @writer) don't exist in the registry.
+            // Clear the agent so the core engine doesn't try to route to them.
+            agent = null;
+          } else {
+            const mode = (agentObj as any).modelMode || "auto";
+            console.log('[OW-DEBUG] sendPrompt: agent mode=', mode);
+            if (mode === "manual" && (agentObj as any).modelId) {
+              const [providerID, ...modelParts] = ((agentObj as any).modelId as string).split("/");
+              const modelID = modelParts.join("/");
+              if (providerID && modelID) {
+                model = { providerID, modelID };
+              }
+            } else if (mode === "auto") {
+              // Dynamic Router heuristic: If the user explicitly asks to code, use a highly capable model.
+              // Otherwise, use a fast, lightweight local model (like Ollama).
+              const hasCodeTask = content.toLowerCase().includes("code") || content.toLowerCase().includes("function") || content.toLowerCase().includes("build");
+              if (hasCodeTask) {
+                model = { providerID: "anthropic", modelID: "claude-3-5-sonnet-20241022" };
+              } else {
+                model = { providerID: "anthropic", modelID: "claude-3-5-sonnet-20241022" }; // Fallback to anthropic since ollama may not be running
+              }
+            }
+            console.log('[OW-DEBUG] sendPrompt: resolved model=', JSON.stringify(model));
+          }
+        } catch (e) {
+          console.log('[OW-DEBUG] sendPrompt: agent fetch error=', e);
+          // Ignore agent fetch errors and fallback to default model
+        }
+      }
       const parts = await buildPromptParts(resolvedDraft);
+
+      // -- SWARM INTERCEPTOR --
+      console.log('[OW-DEBUG] sendPrompt: SWARM INTERCEPTOR start, parts=', parts.map(p => p.type));
+      const originalPartsLength = parts.length;
+      for (let i = 0; i < originalPartsLength; i++) {
+        if (parts[i].type === "agent") {
+          const agentId = (parts[i] as any).name;
+          console.log('[OW-DEBUG] sendPrompt: SWARM agent found=', agentId);
+          const dir = options.runtimeWorkspaceRoot().trim() || options.selectedWorkspaceRoot().trim();
+          const orchestrator = new SwarmOrchestrator(c, dir || undefined);
+          
+          options.setBusyLabel("status.running"); // UI will show this while swarm runs
+          let currentText = "";
+          console.log('[OW-DEBUG] sendPrompt: calling consultSubagent...');
+          const resultText = await orchestrator.consultSubagent(agentId, content, model, (delta) => {
+            currentText += delta;
+            const clean = currentText.replace(/\n/g, ' ');
+            const preview = clean.length > 50 ? "..." + clean.slice(-50) : clean;
+            options.setBusyLabel(`[${agentId}] ${preview}`);
+          });
+          console.log('[OW-DEBUG] sendPrompt: consultSubagent returned, len=', resultText.length);
+          
+          // Inject the sub-agent's response into the primary agent's prompt
+          parts.push({ 
+            type: "text", 
+            text: `\n--- SUB-AGENT (${agentId}) RESPONSE ---\n${resultText}\n-----------------------------------\n\nPlease present the above output from the sub-agent nicely to the user. Do not return an empty response.` 
+          } as any);
+
+          // Convert the agent part to a text part so the primary LLM processes the aggregate
+          parts[i] = { type: "text", text: `@${agentId} ` } as any;
+        }
+      }
+      console.log('[OW-DEBUG] sendPrompt: SWARM INTERCEPTOR done');
+      // -- END SWARM INTERCEPTOR --
       const selectedVariant = options.sanitizeModelVariantForRef(model, options.modelVariant()) ?? undefined;
       const reasoningEffort = options.resolveCodexReasoningEffort(model.modelID, selectedVariant ?? null);
       const requestVariant = reasoningEffort ? undefined : selectedVariant;
@@ -582,6 +663,7 @@ export function createSessionActionsStore(options: {
           }),
         );
       } else {
+        console.log('[OW-DEBUG] sendPrompt: calling promptAsync with model=', JSON.stringify(model), 'sessionID=', sessionID);
         const result = await c.session.promptAsync({
           sessionID,
           model,
@@ -590,6 +672,7 @@ export function createSessionActionsStore(options: {
           ...(promptOverrides ?? {}),
           parts,
         });
+        console.log('[OW-DEBUG] sendPrompt: promptAsync returned, error=', result.error);
         assertNoClientError(result);
 
         options.modelConfig.setSessionModelById((current) => ({
@@ -606,6 +689,7 @@ export function createSessionActionsStore(options: {
         command: commandName,
       });
     } catch (e) {
+      console.error('[OW-DEBUG] sendPrompt: CAUGHT ERROR=', e);
       finishPerf(perfEnabled, "session.prompt", "error", startedAt, {
         sessionID,
         mode: resolvedDraft.mode,

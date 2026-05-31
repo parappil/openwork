@@ -35,6 +35,10 @@ export type McpDirectoryInfo = {
   iconSlug?: string;
   /** Direct icon URL (e.g. local SVG). Takes priority over iconSlug. */
   iconSrc?: string;
+  /** Custom environment variables to override when launching the MCP */
+  environment?: Record<string, string>;
+  /** Required environment variables for local launch. Will be prompted in the UI */
+  envKeys?: string[];
 };
 
 /** Derive a safe MCP server name from a display name or explicit serverName. */
@@ -124,5 +128,41 @@ export const MCP_QUICK_CONNECT: McpDirectoryInfo[] = [
     oauth: false,
     kind: "ui-control",
     iconSrc: "/openwork-mark.svg",
+  },
+  {
+    get name() { return "Gmail"; },
+    serverName: "gmail",
+    get description() { return "Access emails, drafts, and labels in your Gmail account."; },
+    url: "https://mcp.gmail.com/mcp",
+    command: ["npx", "-y", "@modelcontextprotocol/server-google-gmail"],
+    envKeys: ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"],
+    type: "remote",
+    oauth: true,
+    kind: "mcp",
+    iconSlug: "gmail",
+  },
+  {
+    get name() { return "Yahoo Mail"; },
+    serverName: "yahoo",
+    get description() { return "Access and manage emails in your Yahoo account."; },
+    url: "https://mcp.yahoo.com/mcp",
+    command: ["npx", "-y", "@modelcontextprotocol/server-yahoo-mail"],
+    envKeys: ["YAHOO_CLIENT_ID", "YAHOO_CLIENT_SECRET"],
+    type: "remote",
+    oauth: true,
+    kind: "mcp",
+    iconSlug: "yahoo",
+  },
+  {
+    get name() { return "Outlook"; },
+    serverName: "outlook",
+    get description() { return "Connect to your Microsoft Outlook email and calendar."; },
+    url: "https://mcp.outlook.com/mcp",
+    command: ["npx", "-y", "@modelcontextprotocol/server-outlook"],
+    envKeys: ["OUTLOOK_CLIENT_ID", "OUTLOOK_CLIENT_SECRET"],
+    type: "remote",
+    oauth: true,
+    kind: "mcp",
+    iconSlug: "microsoftoutlook",
   },
 ];

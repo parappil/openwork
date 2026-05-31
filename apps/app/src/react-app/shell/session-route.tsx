@@ -1897,6 +1897,50 @@ export function SessionRoute() {
           cacheKey: selectedSessionId,
           runtimeKey: envRuntimeKey,
         });
+        const currentModelID = local.prefs.defaultModel?.modelID;
+        const imageModels = ["x/flux2-klein:latest", "x/z-image-turbo:latest"];
+        if (currentModelID && imageModels.includes(currentModelID)) {
+          try {
+            const ollamaProvider = providerListQuery.data?.all?.find(p => p.id === "ollama");
+            const rawBaseUrl = ollamaProvider?.options?.baseURL as string | undefined;
+            const ollamaBaseUrl = (rawBaseUrl?.trim() || "http://127.0.0.1:11434").replace(/\/+$/, "");
+
+            const ollamaRes = await fetch(`${ollamaBaseUrl}/api/generate`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ model: currentModelID, prompt: text, stream: false }),
+            });
+            if (!ollamaRes.ok) {
+              const errorText = await ollamaRes.text();
+              let parsedError = "Unknown error";
+              try { parsedError = JSON.parse(errorText).error || errorText; } catch { parsedError = errorText; }
+              throw new Error(`Ollama Error: ${parsedError}`);
+            }
+            const data = await ollamaRes.json();
+            
+            // Assume the model returns the image as base64 in response or markdown
+            const assistantText = `![Generated Image](data:image/jpeg;base64,${data.response})`;
+            
+            const appendRes = await fetch(`${client?.baseUrl}/w/${encodeURIComponent(selectedWorkspaceRoot)}/append-message`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                sessionId: selectedSessionId,
+                modelID: currentModelID,
+                messages: [
+                  { role: "user", text },
+                  { role: "assistant", text: assistantText }
+                ]
+              }),
+            });
+            if (!appendRes.ok) throw new Error("Failed to append message to session");
+            getReactQueryClient().invalidateQueries({ queryKey: ["session", selectedSessionId] });
+            return;
+          } catch (err: any) {
+            throw new Error(err.message);
+          }
+        }
+
         const result = await opencodeClient.session.promptAsync({
           sessionID: selectedSessionId,
           parts,

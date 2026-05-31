@@ -1,4 +1,5 @@
 /** @jsxImportSource react */
+import { useState } from "react";
 import { CheckCircle2, ExternalLink, Loader2, Plug2 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import {
@@ -13,6 +14,7 @@ import {
 import { Button } from "@/components/ui/button";
 import type { ExtensionKind } from "@/app/constants";
 import { MarkdownBlock } from "../domains/session/surface/markdown";
+import { TextInput } from "./text-input";
 import {
   modalBodyClass,
   surfaceCardClass,
@@ -45,8 +47,12 @@ export type ExtensionDetailModalProps = {
   onReveal?: () => void;
   /** Skill content preview (first ~500 chars of the SKILL.md). */
   contentPreview?: string;
-  /** Connect handler. */
-  onConnect?: () => void;
+  /** Required environment variables for local launch. Will be prompted in the UI */
+  envKeys?: string[];
+  /** Default connection type. */
+  type?: "local" | "remote";
+  /** Connect handler. Receives the user-selected connection type and environment variables. */
+  onConnect?: (selectedType?: "local" | "remote", envVars?: Record<string, string>) => void;
   /** Uninstall/disconnect handler. Shown when connected. */
   onUninstall?: () => void;
 };
@@ -161,7 +167,15 @@ export function ExtensionDetailModal(props: ExtensionDetailModalProps) {
     onReveal,
     onConnect,
     onUninstall,
+    type,
+    envKeys,
   } = props;
+
+  const [selectedType, setSelectedType] = useState<"local" | "remote">(
+    type ?? (launchCommand ? "local" : "remote")
+  );
+
+  const [envValues, setEnvValues] = useState<Record<string, string>>({});
 
   return (
     <Dialog
@@ -217,6 +231,38 @@ export function ExtensionDetailModal(props: ExtensionDetailModalProps) {
             </div>
 
             {/* Details */}
+            {url && launchCommand && kind === "mcp" ? (
+              <div className="space-y-2">
+                <div className="text-[11px] font-semibold uppercase tracking-[0.15em] text-dls-secondary">
+                  Connection Mode
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    className={`flex-1 rounded-lg px-3 py-2 text-xs font-medium transition-colors border ${
+                      selectedType === "remote"
+                        ? "bg-dls-active text-dls-text border-[rgba(var(--dls-accent-rgb),0.2)]"
+                        : "border-dls-border bg-dls-surface text-dls-secondary hover:bg-dls-hover hover:text-dls-text"
+                    }`}
+                    onClick={() => setSelectedType("remote")}
+                  >
+                    Remote (Hosted)
+                  </button>
+                  <button
+                    type="button"
+                    className={`flex-1 rounded-lg px-3 py-2 text-xs font-medium transition-colors border ${
+                      selectedType === "local"
+                        ? "bg-dls-active text-dls-text border-[rgba(var(--dls-accent-rgb),0.2)]"
+                        : "border-dls-border bg-dls-surface text-dls-secondary hover:bg-dls-hover hover:text-dls-text"
+                    }`}
+                    onClick={() => setSelectedType("local")}
+                  >
+                    Local (Desktop)
+                  </button>
+                </div>
+              </div>
+            ) : null}
+
             <div className={`${surfaceCardClass} space-y-3 p-4`}>
               <div className="text-[11px] font-semibold uppercase tracking-[0.15em] text-dls-secondary">
                 Details
@@ -228,7 +274,7 @@ export function ExtensionDetailModal(props: ExtensionDetailModalProps) {
                   <span className="font-medium text-dls-text">{kindLabel[kind]}</span>
                 </div>
 
-                {url ? (
+                {url && (!launchCommand || selectedType === "remote") ? (
                   <div className="flex items-center justify-between text-[13px]">
                     <span className="text-dls-secondary">Endpoint</span>
                     <span className="flex items-center gap-1.5 truncate font-mono text-[11px] text-dls-text">
@@ -238,10 +284,17 @@ export function ExtensionDetailModal(props: ExtensionDetailModalProps) {
                   </div>
                 ) : null}
 
-                {kind === "ui-control" ? (
+                {launchCommand && (!url || selectedType === "local") ? (
                   <div className="flex items-center justify-between text-[13px]">
                     <span className="text-dls-secondary">Launch</span>
-                    <span className="max-w-[300px] truncate font-mono text-[11px] text-dls-text">{(launchCommand ?? fallbackUiControlCommand).join(" ")}</span>
+                    <span className="max-w-[300px] truncate font-mono text-[11px] text-dls-text">{launchCommand.join(" ")}</span>
+                  </div>
+                ) : null}
+
+                {kind === "ui-control" && !launchCommand ? (
+                  <div className="flex items-center justify-between text-[13px]">
+                    <span className="text-dls-secondary">Launch</span>
+                    <span className="max-w-[300px] truncate font-mono text-[11px] text-dls-text">{fallbackUiControlCommand.join(" ")}</span>
                   </div>
                 ) : null}
 
@@ -259,7 +312,7 @@ export function ExtensionDetailModal(props: ExtensionDetailModalProps) {
                   </div>
                 ) : null}
 
-                {oauth ? (
+                {oauth && (!launchCommand || selectedType === "remote") ? (
                   <div className="flex items-center justify-between text-[13px]">
                     <span className="text-dls-secondary">Authentication</span>
                     <span className="font-medium text-dls-text">OAuth required</span>
@@ -276,6 +329,25 @@ export function ExtensionDetailModal(props: ExtensionDetailModalProps) {
                 </div>
               </div>
             </div>
+
+            {selectedType === "local" && envKeys && envKeys.length > 0 ? (
+              <div className={`${surfaceCardClass} space-y-3 p-4`}>
+                <div className="text-[11px] font-semibold uppercase tracking-[0.15em] text-dls-secondary">
+                  Environment Variables
+                </div>
+                <div className="space-y-3">
+                  {envKeys.map((key) => (
+                    <TextInput
+                      key={key}
+                      label={key}
+                      placeholder={`Enter ${key}`}
+                      value={envValues[key] || ""}
+                      onChange={(e) => setEnvValues({ ...envValues, [key]: e.currentTarget.value })}
+                    />
+                  ))}
+                </div>
+              </div>
+            ) : null}
 
             {/* Skill-specific: trigger + content preview */}
             {kind === "ui-control" ? <UiControlConnectionDetails launchCommand={launchCommand} environment={environment} /> : null}
@@ -339,7 +411,7 @@ export function ExtensionDetailModal(props: ExtensionDetailModalProps) {
               </DialogClose>
               {!connected && onConnect ? (
                 <Button
-                  onClick={onConnect}
+                  onClick={() => onConnect(selectedType, Object.keys(envValues).length > 0 ? envValues : undefined)}
                   disabled={connecting}
                 >
                   {connecting ? (

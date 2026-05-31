@@ -172,6 +172,7 @@ export type OnboardingStep = "welcome" | "local" | "server" | "connecting";
 export type SettingsTab =
   | "general"
   | "ai"
+  | "models"
   | "preferences"
   | "permissions"
   | "shell"
@@ -180,6 +181,9 @@ export type SettingsTab =
   | "cloud-workers"
   | "cloud-providers"
   | "skills"
+  | "agents"
+  | "recipes"
+  | "connections"
   | "extensions"
   | "environment"
   | "advanced"

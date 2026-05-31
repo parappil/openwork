@@ -564,12 +564,18 @@ export function McpView(props: McpViewProps) {
           kind={detailEntry.kind ?? "mcp"}
           connected={isQuickConnectConfigured(detailEntry)}
           connecting={props.mcpConnectingName === detailEntry.name}
-          launchCommand={detailEntry.serverName === "openwork-ui" ? openworkUiMcpCommand ?? undefined : undefined}
+          launchCommand={detailEntry.command ?? (detailEntry.serverName === "openwork-ui" ? openworkUiMcpCommand ?? undefined : undefined)}
           environment={detailEntry.serverName === "openwork-ui" ? openworkUiMcpEnvironment ?? undefined : undefined}
           url={typeof detailEntry.url === "string" ? detailEntry.url : undefined}
+          type={detailEntry.type}
+          envKeys={detailEntry.envKeys}
           oauth={detailEntry.oauth}
-          onConnect={() => {
-            props.connectMcp(detailEntry);
+          onConnect={(selectedType, envVars) => {
+            props.connectMcp({
+              ...detailEntry,
+              ...(selectedType ? { type: selectedType } : {}),
+              ...(envVars ? { environment: envVars } : {}),
+            });
             setDetailEntry(null);
           }}
           onUninstall={isQuickConnectConfigured(detailEntry) ? () => {

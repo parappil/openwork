@@ -228,6 +228,15 @@ function toLegacyPart(
     } as TranscriptPart;
   }
 
+  if (part.type === "agent") {
+    return {
+      id,
+      type: "agent",
+      name: (part as any).name,
+      status: (part as any).status,
+    } as TranscriptPart;
+  }
+
   if (part.type === "step-start") {
     return { id, type: "step-start" } as TranscriptPart;
   }
@@ -659,6 +668,26 @@ function StepRow(props: {
         <div className="max-w-[760px]">
           {preview.headline ? <div className="mb-2 text-[#6f7478]">{preview.headline}</div> : null}
           <div>{preview.body || headline}</div>
+        </div>
+      </div>
+    );
+  }
+
+  if (props.part.type === "agent") {
+    const agentName = (props.part as { name?: string }).name || "Sub-agent";
+    const status = (props.part as { status?: string }).status || "consulting";
+    return (
+      <div className="flex items-center gap-3 rounded-xl border border-blue-500/20 bg-blue-500/5 px-4 py-3 shadow-sm my-2 max-w-[760px]">
+        <div className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-500/10 text-blue-600 animate-pulse shrink-0">
+           <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg>
+        </div>
+        <div className="flex flex-col">
+          <span className="text-[13px] font-medium text-dls-text">
+            Orchestrator is {status} <span className="font-semibold text-blue-600">@{agentName}</span>...
+          </span>
+          <span className="text-[12px] text-dls-text-tertiary mt-0.5">
+            Waiting for sub-agent response
+          </span>
         </div>
       </div>
     );

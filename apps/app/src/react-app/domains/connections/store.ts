@@ -545,8 +545,11 @@ export function createConnectionsStore(options: {
           throw new Error("Missing MCP command.");
         }
         mcpEntryConfig["command"] = await resolveLocalMcpCommand(entry);
-        const environment = await resolveLocalMcpEnvironment(entry);
-        if (environment) {
+        let environment = await resolveLocalMcpEnvironment(entry) || {};
+        if (entry.environment) {
+          environment = { ...environment, ...entry.environment };
+        }
+        if (Object.keys(environment).length > 0) {
           mcpEntryConfig["environment"] = environment;
         }
       }

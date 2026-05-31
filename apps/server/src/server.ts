@@ -23,6 +23,7 @@ import { ensureWorkspaceFiles, readRawOpencodeConfig } from "./workspace-init.js
 import { sanitizeCommandName, validateMcpName } from "./validators.js";
 import { TokenService } from "./tokens.js";
 import { EnvService, EnvStoreReadError, InvalidEnvKeyError, isValidEnvKey } from "./env-file.js";
+import { registerOAuthRoutes } from "./oauth.js";
 import { TOY_UI_CSS, TOY_UI_FAVICON_SVG, TOY_UI_HTML, TOY_UI_JS, cssResponse, htmlResponse, jsResponse, svgResponse } from "./toy-ui.js";
 import { FileSessionStore } from "./file-sessions.js";
 import {
@@ -252,6 +253,24 @@ export async function startServer(config: ServerConfig): Promise<ServeResult> {
     watcherHandle = startReloadWatchers({ config, reloadEvents, logger });
   };
   const routes = createRoutes(config, approvals, tokens, env, restartReloadWatchers);
+
+  // Add a route to append a message natively (used for image generation)
+  addRoute(routes, "POST", "/w/:workspaceId/append-message", "client", async (ctx) => {
+    try {
+      const workspace = await resolveWorkspace(config, ctx.params.workspaceId!);
+      const body = await ctx.request.json() as { sessionId: string; messages: Array<{ role: "user" | "assistant", text: string }>; modelID: string };
+      const { appendOpencodeSessionMessage } = await import("./append-message.js");
+      const result = appendOpencodeSessionMessage({
+        sessionId: body.sessionId,
+        workspaceRoot: workspace.path,
+        messages: body.messages,
+        modelID: body.modelID,
+      });
+      return jsonResponse({ ok: true, inserted: result.inserted });
+    } catch (err: any) {
+      return jsonResponse({ ok: false, error: err.message }, 500);
+    }
+  });
 
   const serverOptions: {
     hostname: string;
@@ -1287,6 +1306,8 @@ function createRoutes(
   const recordWorkspaceFileEvent = (workspaceId: string, input: { type: "write" | "delete" | "rename" | "mkdir"; path: string; toPath?: string; revision?: string }) => {
     return fileSessions.recordWorkspaceEvent({ workspaceId, ...input });
   };
+
+  registerOAuthRoutes(routes, addRoute);
 
   addRoute(routes, "GET", "/health", "none", async () => {
     return jsonResponse({ ok: true, version: SERVER_VERSION, opencodeVersion: OPENCODE_VERSION, uptimeMs: Date.now() - config.startedAt });
@@ -2647,6 +2668,13 @@ function createRoutes(
     });
 
     return jsonResponse({ ok: true, path: relativePath, bytes, updatedAt: after.mtimeMs, revision });
+  });
+
+  addRoute(routes, "GET", "/workspace/:id/agents", "client", async (ctx) => {
+    const workspace = await resolveWorkspace(config, ctx.params.id);
+    const { listAgents } = await import("./agents.js");
+    const items = await listAgents(workspace.path);
+    return jsonResponse({ items });
   });
 
   addRoute(routes, "GET", "/workspace/:id/plugins", "client", async (ctx) => {

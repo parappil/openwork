@@ -45,6 +45,9 @@ import { deriveSessionRenderModel } from "../sync/transition-controller";
 import { useSessionScrollController } from "./scroll-controller";
 import { PermissionApprovalPanel } from "../chat/permission-approval-modal";
 import { deriveOpenTargets, selectAutoOpenTarget, type OpenTarget } from "../artifacts/open-target";
+import { WorkflowWizard } from "./workflow-wizard";
+import { useProviderListQuery } from "../../connections/provider-list-query";
+import { RECIPES, type RecipeItem } from "../../settings/pages/recipe-data";
 import {
   seedSessionState,
   statusKey as reactStatusKey,
@@ -418,6 +421,7 @@ export function SessionSurface(props: SessionSurfaceProps) {
   const [notice, setNotice] = useState<ReactComposerNotice | null>(null);
   const [error, setError] = useState<SessionError | null>(null);
   const [sending, setSending] = useState(false);
+  const [activeRecipe, setActiveRecipe] = useState<RecipeItem | null>(null);
   const [showDelayedLoading, setShowDelayedLoading] = useState(false);
   const [awaitingAssistantBaseline, setAwaitingAssistantBaseline] = useState<number | null>(null);
   const [noVisibleAssistantOutputBaseline, setNoVisibleAssistantOutputBaseline] = useState<number | null>(null);
@@ -459,6 +463,14 @@ export function SessionSurface(props: SessionSurfaceProps) {
   const currentSnapshot = snapshotQuery.data?.session.id === props.sessionId ? snapshotQuery.data : null;
   const transcriptState = useSharedQueryState<UIMessage[]>(transcriptQueryKey, EMPTY_TRANSCRIPT);
   const statusState = useSharedQueryState(statusQueryKey, currentSnapshot?.status ?? IDLE_STATUS);
+
+  const providerListQuery = useProviderListQuery({
+    client: opencodeClient,
+    config: currentSnapshot?.config ?? {},
+    baseUrl: props.opencodeBaseUrl,
+    directory: props.workspaceRoot || undefined,
+  });
+  const availableModels = providerListQuery.data?.all ?? [];
 
   useEffect(() => {
     if (!currentSnapshot) return;
@@ -849,7 +861,10 @@ export function SessionSurface(props: SessionSurfaceProps) {
     setDraft((current) => `${current}${current && !current.endsWith("\n") ? "\n" : ""}${links.join("\n")}`);
   };
 
-  const typeComposerText = useCallback(async (text: string) => {
+  const typeComposerText = useCallback(async (text: string, newMentions?: Record<string, "agent" | "file">) => {
+    if (newMentions) {
+      setMentions(prev => ({ ...prev, ...newMentions }));
+    }
     window.dispatchEvent(new Event("openwork:focusPrompt"));
     setDraft(text);
     await waitForControl(40);
@@ -1120,10 +1135,10 @@ export function SessionSurface(props: SessionSurfaceProps) {
                 <div className="flex flex-1 flex-col items-center justify-end px-6 pb-4">
                   <div className="w-full max-w-[640px]">
                     <p className="mb-3 text-xs text-dls-secondary">Try one of these:</p>
-                    <div className="flex gap-2">
+                    <div className="grid grid-cols-2 md:grid-cols-3 gap-2 p-1 -m-1">
                       <button
                         type="button"
-                        className="flex flex-1 items-start gap-2.5 rounded-xl border border-dls-border bg-dls-surface p-3 text-left transition-colors hover:bg-dls-hover"
+                        className="flex items-start gap-2.5 rounded-xl border border-dls-border bg-dls-surface p-3 text-left transition-colors hover:bg-dls-hover"
                         onClick={() => void typeComposerText("Create a sample CSV file with 20 rows of fake customer data (name, email, company, revenue). Then show me a summary of the data.")}
                       >
                         <img src="https://cdn.simpleicons.org/googlesheets" alt="" width={16} height={16} className="mt-0.5 shrink-0" />
@@ -1134,7 +1149,7 @@ export function SessionSurface(props: SessionSurfaceProps) {
                       </button>
                       <button
                         type="button"
-                        className="flex flex-1 items-start gap-2.5 rounded-xl border border-dls-border bg-dls-surface p-3 text-left transition-colors hover:bg-dls-hover"
+                        className="flex items-start gap-2.5 rounded-xl border border-dls-border bg-dls-surface p-3 text-left transition-colors hover:bg-dls-hover"
                         onClick={() => void typeComposerText("Open craigslist.org in the browser and search for couches for sale. Show me the top 5 results with prices.")}
                       >
                         <img src="https://cdn.simpleicons.org/googlechrome" alt="" width={16} height={16} className="mt-0.5 shrink-0" />
@@ -1145,7 +1160,7 @@ export function SessionSurface(props: SessionSurfaceProps) {
                       </button>
                       <button
                         type="button"
-                        className="flex flex-1 items-start gap-2.5 rounded-xl border border-dls-border bg-dls-surface p-3 text-left transition-colors hover:bg-dls-hover"
+                        className="flex items-start gap-2.5 rounded-xl border border-dls-border bg-dls-surface p-3 text-left transition-colors hover:bg-dls-hover"
                         onClick={() => props.onOpenSettingsSection?.("mcps")}
                       >
                         <img src="https://cdn.simpleicons.org/hackthebox" alt="" width={16} height={16} className="mt-0.5 shrink-0" />
@@ -1154,6 +1169,22 @@ export function SessionSurface(props: SessionSurfaceProps) {
                           <div className="text-[11px] text-dls-secondary">Add MCPs and integrations</div>
                         </div>
                       </button>
+                      {RECIPES.map(recipe => (
+                        <button
+                          key={recipe.id}
+                          type="button"
+                          className="flex items-start gap-2.5 rounded-xl border border-dls-border bg-dls-surface p-3 text-left transition-colors hover:bg-dls-hover"
+                          onClick={() => setActiveRecipe(recipe)}
+                        >
+                          {recipe.icon && (
+                            <img src={recipe.icon} alt="" width={16} height={16} className="mt-0.5 shrink-0" />
+                          )}
+                          <div>
+                            <div className="text-[12px] font-medium text-dls-text">{recipe.name}</div>
+                            <div className="text-[11px] text-dls-secondary line-clamp-1">{recipe.description}</div>
+                          </div>
+                        </button>
+                      ))}
                     </div>
                   </div>
                 </div>
@@ -1289,6 +1320,49 @@ export function SessionSurface(props: SessionSurfaceProps) {
       </div>
       {/* Error display moved inline into the session conversation area */}
       {props.developerMode ? <SessionDebugPanel model={model} snapshot={snapshot} /> : null}
+      {activeRecipe && (
+        <WorkflowWizard 
+          recipe={activeRecipe} 
+          onClose={() => setActiveRecipe(null)} 
+          availableModels={availableModels}
+          onRun={(prompt, selectedModelName) => {
+            setActiveRecipe(null);
+            
+            // Note: We deliberately do NOT call props.onChangeModel(found) here.
+            // If the user selected an Image Generation model (like flux), switching the 
+            // main conversational LLM to that model will crash the session because 
+            // image models do not support the text chat API. 
+            // The selected model is already embedded in the prompt string for the 
+            // existing conversational LLM to use via its tools.
+
+            // Send the prompt directly instead of just typing it
+            const directDraft: ComposerDraft = {
+              mode: "prompt",
+              parts: [{ type: "text", text: prompt }],
+              attachments: [],
+              text: prompt,
+              resolvedText: prompt,
+            };
+            setError(null);
+            setSending(true);
+            setAwaitingAssistantBaseline(renderedMessages.length);
+            setNoVisibleAssistantOutputBaseline(null);
+            props.onSelectAgent(null);
+            void (async () => {
+              try {
+                await props.onSendDraft(directDraft);
+                setSending(false);
+              } catch (nextError) {
+                const parsed = parseSessionError(nextError);
+                setError(parsed);
+                setAwaitingAssistantBaseline(null);
+                setNoVisibleAssistantOutputBaseline(null);
+                setSending(false);
+              }
+            })();
+          }} 
+        />
+      )}
     </div>
     </DevProfiler>
   );

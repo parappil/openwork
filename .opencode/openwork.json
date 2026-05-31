@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "workspace": {
+    "name": "openwork",
+    "createdAt": 1779652384161,
+    "preset": "starter"
+  },
+  "authorizedRoots": [
+    "/Users/rajesh/Projects/openwork"
+  ],
+  "reload": null
+}

@@ -405,9 +405,14 @@ export function createOpenworkChatTransport(options: TransportOptions): ChatTran
               }
             })();
 
+            let promptToSend = lastUserText;
+            if (typeof window !== "undefined" && window.localStorage.getItem("openwork.models.promptEnhancement") !== "false") {
+              promptToSend = `[System: Enhanced Prompt Mode]\nOriginal Request: ${lastUserText}\n\nPlease adhere to the following constraints for the best possible result:\n- Provide clear, high-quality responses with positive examples where applicable.\n- Avoid negative patterns or common pitfalls related to this request.\n- Ensure the output strictly follows the implied constraints of the original request.`;
+            }
+
             const result = await client.session.promptAsync({
               sessionID: options.sessionId,
-              parts: [{ type: "text", text: lastUserText }],
+              parts: [{ type: "text", text: promptToSend }],
             });
             if (result.error) {
               throw new Error(

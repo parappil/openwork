@@ -36,6 +36,7 @@ import { createProviderAuthStore, useProviderAuthStoreSnapshot } from "../domain
 import ProviderAuthModal from "../domains/connections/provider-auth/provider-auth-modal";
 import ConnectionsModals from "../domains/connections/modals";
 import { AiSettingsView } from "../domains/settings/pages/ai-view";
+import { ModelsSettingsView } from "../domains/settings/pages/models-view";
 import { PreferencesView } from "../domains/settings/pages/preferences-view";
 import { ShellCustomizationView } from "../domains/settings/pages/shell-view";
 import { GeneralSettingsView } from "../domains/settings/pages/general-view";
@@ -54,6 +55,9 @@ import { McpView } from "../domains/settings/pages/mcp-view";
 import { RecoveryView } from "../domains/settings/pages/recovery-view";
 import { MessagingView } from "../domains/settings/pages/messaging-view";
 import { SkillsView } from "../domains/settings/pages/skills-view";
+import { AgentsView } from "../domains/settings/pages/agents-view";
+import { RecipesView } from "../domains/settings/pages/recipes-view";
+import { ConnectionsView } from "../domains/settings/pages/connections-view";
 import { UpdatesView } from "../domains/settings/pages/updates-view";
 import { useDebugViewModel } from "../domains/settings/state/debug-view-model";
 import { useMessagingViewProps } from "../domains/settings/state/messaging-view-state";
@@ -313,6 +317,7 @@ function parseSettingsPath(pathname: string): {
   switch (head) {
     case "general":
     case "ai":
+    case "models":
     case "preferences":
     case "permissions":
     case "shell":
@@ -322,7 +327,11 @@ function parseSettingsPath(pathname: string): {
     case "updates":
     case "recovery":
     case "debug":
-      return { tab: head, redirectPath: null };
+    case "skills":
+    case "agents":
+    case "recipes":
+    case "connections":
+      return { tab: head as any, redirectPath: null };
     case "cloud-account":
     case "cloud-marketplaces":
     case "cloud-workers":
@@ -1676,6 +1685,8 @@ function SettingsRouteContent() {
             onSubscribeOpenWorkModels={subscribeToOpenWorkModels}
           />
         );
+      case "models":
+        return <ModelsSettingsView />;
       case "preferences":
         return (
           <PreferencesView
@@ -1714,6 +1725,32 @@ function SettingsRouteContent() {
             }}
           />
         );
+      case "agents":
+        return (
+          <AgentsView
+            workspaceName={selectedWorkspaceName}
+            workspaceId={selectedWorkspace?.id ?? null}
+            openworkServerClient={openworkClient ?? openworkServerSnapshot.openworkServerClient}
+            busy={busy}
+            canWriteWorkspaceAgents={canWriteWorkspaceSkills}
+            accessHint={skillsAccessHint}
+            extensions={extensionsStore}
+            createSessionAndOpen={async (_command?: string): Promise<string | undefined> => {
+              navigate(selectedWorkspaceId ? workspaceSessionRoute(selectedWorkspaceId) : "/session");
+              return undefined;
+            }}
+          />
+        );
+      case "recipes":
+        return (
+          <RecipesView
+            workspaceName={selectedWorkspaceName}
+            workspaceId={selectedWorkspace?.id ?? null}
+            busy={busy}
+          />
+        );
+      case "connections":
+        return <ConnectionsView />;
       case "extensions":
         return (
           <ExtensionsView
@@ -1985,6 +2022,7 @@ function SettingsRouteContent() {
         )}
         onSelect={providerAuthStore.startProviderAuth}
         onSubmitApiKey={providerAuthStore.submitProviderApiKey}
+        onSubmitOllamaConfig={providerAuthStore.submitOllamaConfig}
         onConnectCloudProvider={providerAuthStore.connectCloudProvider}
         onSubmitOAuth={providerAuthStore.completeProviderAuthOAuth}
         onRefreshProviders={providerAuthStore.refreshProviders}

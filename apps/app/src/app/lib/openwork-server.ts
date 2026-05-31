@@ -1270,6 +1270,13 @@ export function createOpenworkServerClient(options: { baseUrl: string; token?: s
         { token, hostToken, timeoutMs: timeouts.binary },
       ),
 
+    listAgents: (workspaceId: string) =>
+      requestJson<{ items: { name: string; namespace: string; description: string; path: string; isRouter: boolean }[] }>(
+        baseUrl,
+        `/workspace/${encodeURIComponent(workspaceId)}/agents`,
+        { token, hostToken },
+      ),
+
     readWorkspaceFile: (workspaceId: string, path: string) =>
       requestJson<OpenworkWorkspaceFileContent>(
         baseUrl,

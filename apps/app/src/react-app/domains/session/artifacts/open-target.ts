@@ -2,7 +2,7 @@
 import type { UIMessage } from "ai";
 
 export type OpenTargetKind = "url" | "file";
-export type OpenTargetPreview = "browser" | "markdown" | "sheet" | "image" | "pdf" | "html" | "text" | "external";
+export type OpenTargetPreview = "browser" | "markdown" | "sheet" | "image" | "pdf" | "html" | "text" | "video" | "audio" | "external";
 
 export interface TextData {
   kind: "text";
@@ -63,6 +63,8 @@ export function classifyOpenTarget(value: string, kind: OpenTargetKind): OpenTar
   if ([".md", ".markdown", ".mdx"].includes(ext)) return "markdown";
   if ([".csv", ".tsv", ".xlsx", ".xls", ".ods"].includes(ext)) return "sheet";
   if ([".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"].includes(ext)) return "image";
+  if ([".mp4", ".webm", ".ogg", ".mov"].includes(ext)) return "video";
+  if ([".mp3", ".wav", ".flac", ".aac"].includes(ext)) return "audio";
   if (ext === ".pdf") return "pdf";
   if ([".html", ".htm"].includes(ext)) return "html";
   if ([".txt", ".log", ".json", ".jsonc", ".yaml", ".yml", ".toml", ".xml", ".ts", ".tsx", ".js", ".jsx", ".css", ".scss"].includes(ext)) return "text";
